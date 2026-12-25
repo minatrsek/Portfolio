@@ -173,6 +173,9 @@ footer{height:66px;display:flex;align-items:center;justify-content:center;gap:14
    setTimeout(()=>{if(pageFlip){updateUI();}},500);
  }
  function init(){
+   // On phones, wait until landscape so PageFlip is never initialized at portrait-sized dimensions.
+   if(isPhone() && !window.matchMedia('(orientation: landscape)').matches){ return; }
+   if(pageFlip) return;
    if(!window.St || !window.St.PageFlip){
      status.textContent='Nema veze sa CDN-om';
      meta.textContent='Za animaciju je potrebna internet veza pri pokretanju';
@@ -234,20 +237,14 @@ footer{height:66px;display:flex;align-items:center;justify-content:center;gap:14
  });
  document.getElementById('fullscreen').onclick=async()=>{try{if(!document.fullscreenElement)await document.documentElement.requestFullscreen();else await document.exitFullscreen();}catch(e){}};
  document.addEventListener('keydown',e=>{if(!pageFlip)return;if(e.key==='ArrowRight'||e.key==='PageDown'){e.preventDefault();pageFlip.flipNext('bottom');}if(e.key==='ArrowLeft'||e.key==='PageUp'){e.preventDefault();pageFlip.flipPrev('bottom');}});
- let resizeTimer=null, previousPhoneOrientation=window.matchMedia('(orientation: landscape)').matches;
+ let resizeTimer=null;
   const handleViewportChange=()=>{
     clearTimeout(resizeTimer);
     resizeTimer=setTimeout(()=>{
-      const landscape=window.matchMedia('(orientation: landscape)').matches;
-      if(isPhone() && landscape!==previousPhoneOrientation){
-        previousPhoneOrientation=landscape;
-        const keep=pageFlip?pageFlip.getCurrentPageIndex():0;
-        rebuildBook(keep);
-      } else {
-        previousPhoneOrientation=landscape;
-        fitBook();
-      }
-    },180);
+      fitBook();
+      // Initialize only after the phone is horizontal; avoid destroying/rebuilding PageFlip on rotation.
+      if(isPhone() && window.matchMedia('(orientation: landscape)').matches && !pageFlip){ init(); }
+    },250);
   };
   window.addEventListener('resize',handleViewportChange);
   window.addEventListener('orientationchange',handleViewportChange);
