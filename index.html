@@ -2,7 +2,7 @@
 <html lang="sr">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Portfolio — Mina Tršek | Flipbook v21</title>
+<title>Portfolio — Mina Tršek | Flipbook v23</title>
 <style>
 :root{color-scheme:dark;--bg:#171717;--panel:#202020;--line:#3b3b3b;--muted:#a8a8a8}
 *{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;font-family:Arial,Helvetica,sans-serif;background:var(--bg);color:#f5f5f5}
@@ -37,7 +37,7 @@ footer{height:66px;display:flex;align-items:center;justify-content:center;gap:14
   footer label, #zoomRange, #zoomValue { display:none !important; }
   #status, .hint { display:none; }
   .meta { top:2px; right:7px; z-index:8; background:#171717bb; padding:3px 5px; border-radius:3px; }
-  #bookHost { touch-action:pan-y; }
+  #bookHost { touch-action:none; }
   #bookHost.zoomed { touch-action:none; }
   #rotatePrompt {
     display:none; position:fixed; inset:0; z-index:10000; background:#171717;
@@ -54,6 +54,21 @@ footer{height:66px;display:flex;align-items:center;justify-content:center;gap:14
   footer { gap:5px; padding-left:4px; padding-right:4px; }
   #progress { width:22vw; }
   .counter { min-width:64px; }
+}
+
+/* Immersive mobile view: hide all chrome and leave one clear exit control. */
+#mobileExit{display:none}
+@media (max-width:950px) and (pointer:coarse){
+  body.mobile-immersive header, body.mobile-immersive footer{display:none !important}
+  body.mobile-immersive main{padding:0 !important; width:100vw; height:100dvh; flex:1;}
+  body.mobile-immersive .stage{width:100vw;height:100dvh}
+  body.mobile-immersive #mobileExit{
+    display:flex; position:fixed; z-index:11000; top: max(10px, env(safe-area-inset-top)); right:max(10px, env(safe-area-inset-right));
+    width:42px;height:42px;align-items:center;justify-content:center;border-radius:50%;
+    background:#171717d9;border:1px solid #777;color:#fff;font-size:23px;padding:0;
+    box-shadow:0 2px 12px #0008;touch-action:manipulation;
+  }
+  body.mobile-immersive .meta{top:8px;left:8px;right:auto}
 }
 </style>
 </head>
@@ -87,6 +102,7 @@ footer{height:66px;display:flex;align-items:center;justify-content:center;gap:14
  <output id="zoomValue" style="font-size:11px;color:#ddd;min-width:42px">100%</output>
  <span id="status">Pokretanje…</span>
 </footer>
+<button id="mobileExit" type="button" aria-label="Izađi iz prikaza preko celog ekrana" title="Izađi iz celog ekrana">×</button>
 <script src="https://cdn.jsdelivr.net/npm/page-flip@2.0.7/dist/js/page-flip.browser.min.js"></script>
 <script>
 (() => {
@@ -192,26 +208,65 @@ footer{height:66px;display:flex;align-items:center;justify-content:center;gap:14
    host.style.transformOrigin='50% 50%'; host.style.setProperty('--zoom-scale','1');
    host.setAttribute('title','Dvoklik za uvećanje'); const zr=document.getElementById('zoomRange'); if(zr)zr.value=100; const zv=document.getElementById('zoomValue'); if(zv)zv.textContent='100%';
  }
- // Pan the enlarged portfolio by dragging with the left mouse button (or touch).
+ // Desktop: drag to pan after zoom. Mobile: two-finger pinch to zoom, then one-finger drag to pan.
+ const activePointers=new Map();
+ let pinchStartDistance=0, pinchStartScale=1, pinchStartMidX=0, pinchStartMidY=0;
+ let pinchStartPanX=0, pinchStartPanY=0, mobilePinching=false, mobilePanPointer=null;
+ const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+ const midpoint=(a,b)=>({x:(a.x+b.x)/2,y:(a.y+b.y)/2});
+ const setMobileScale=scale=>{
+   const bounded=Math.max(1,Math.min(6,scale));
+   if(bounded<=1.001){resetZoom();return 1;}
+   zoomed=true;host.classList.add('zoomed');host.style.setProperty('--zoom-scale',String(bounded));
+   host.setAttribute('title','Zumirano · prevucite za pomeranje');return bounded;
+ };
  host.addEventListener('pointerdown',e=>{
+   if(isPhone() && e.pointerType==='touch'){
+     activePointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+     if(activePointers.size===2){
+       e.preventDefault();e.stopPropagation();mobilePinching=true;dragging=false;mobilePanPointer=null;
+       const pts=[...activePointers.values()],mid=midpoint(pts[0],pts[1]);
+       pinchStartDistance=Math.max(1,distance(pts[0],pts[1]));
+       pinchStartScale=zoomed?(Number(getComputedStyle(host).getPropertyValue('--zoom-scale'))||1):1;
+       pinchStartMidX=mid.x;pinchStartMidY=mid.y;pinchStartPanX=panX;pinchStartPanY=panY;
+       try{host.setPointerCapture(e.pointerId);}catch(err){}
+     }else if(activePointers.size===1 && zoomed){
+       e.preventDefault();e.stopPropagation();mobilePanPointer=e.pointerId;
+       dragStartX=e.clientX;dragStartY=e.clientY;dragOriginX=panX;dragOriginY=panY;
+       dragging=true;host.classList.add('dragging');try{host.setPointerCapture(e.pointerId);}catch(err){}
+     }
+     return;
+   }
    if(!zoomed || e.button!==0)return;
-   e.preventDefault(); e.stopPropagation();
-   dragging=true; dragStartX=e.clientX; dragStartY=e.clientY;
-   dragOriginX=panX; dragOriginY=panY;
-   host.classList.add('dragging');
-   try{host.setPointerCapture(e.pointerId);}catch(err){}
+   e.preventDefault();e.stopPropagation();dragging=true;dragStartX=e.clientX;dragStartY=e.clientY;
+   dragOriginX=panX;dragOriginY=panY;host.classList.add('dragging');try{host.setPointerCapture(e.pointerId);}catch(err){}
  },true);
  host.addEventListener('pointermove',e=>{
-   if(!dragging)return;
-   e.preventDefault(); e.stopPropagation();
-   panX=dragOriginX+(e.clientX-dragStartX);
-   panY=dragOriginY+(e.clientY-dragStartY);
-   host.style.setProperty('--pan-x',panX+'px');
-   host.style.setProperty('--pan-y',panY+'px');
+   if(isPhone() && e.pointerType==='touch' && activePointers.has(e.pointerId)){
+     activePointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+     if(mobilePinching && activePointers.size>=2){
+       e.preventDefault();e.stopPropagation();const pts=[...activePointers.values()].slice(0,2),mid=midpoint(pts[0],pts[1]);
+       const scale=setMobileScale(pinchStartScale*distance(pts[0],pts[1])/pinchStartDistance);
+       if(scale>1){panX=pinchStartPanX+(mid.x-pinchStartMidX);panY=pinchStartPanY+(mid.y-pinchStartMidY);}
+       host.style.setProperty('--pan-x',panX+'px');host.style.setProperty('--pan-y',panY+'px');return;
+     }
+     if(dragging && mobilePanPointer===e.pointerId){
+       e.preventDefault();e.stopPropagation();panX=dragOriginX+(e.clientX-dragStartX);panY=dragOriginY+(e.clientY-dragStartY);
+       host.style.setProperty('--pan-x',panX+'px');host.style.setProperty('--pan-y',panY+'px');
+     }return;
+   }
+   if(!dragging)return;e.preventDefault();e.stopPropagation();panX=dragOriginX+(e.clientX-dragStartX);panY=dragOriginY+(e.clientY-dragStartY);
+   host.style.setProperty('--pan-x',panX+'px');host.style.setProperty('--pan-y',panY+'px');
  },true);
- const stopPan=e=>{if(!dragging)return; dragging=false; host.classList.remove('dragging'); try{host.releasePointerCapture(e.pointerId);}catch(err){}};
- host.addEventListener('pointerup',stopPan,true);
- host.addEventListener('pointercancel',stopPan,true);
+ const stopPan=e=>{
+   if(activePointers.has(e.pointerId)){
+     activePointers.delete(e.pointerId);if(activePointers.size<2)mobilePinching=false;
+     if(mobilePanPointer===e.pointerId){mobilePanPointer=null;dragging=false;host.classList.remove('dragging');}
+   }
+   if(dragging && (!isPhone() || e.pointerType!=='touch')){dragging=false;host.classList.remove('dragging');}
+   try{host.releasePointerCapture(e.pointerId);}catch(err){}
+ };
+ host.addEventListener('pointerup',stopPan,true);host.addEventListener('pointercancel',stopPan,true);
  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&zoomed)resetZoom();});
  document.getElementById('doubleBtn').disabled=true;
  document.getElementById('doubleBtn').title='Prikaz sa dve strane je fiksiran';
@@ -235,7 +290,30 @@ footer{height:66px;display:flex;align-items:center;justify-content:center;gap:14
    if(zoomed){ zoomRange.value=100; applyZoom(100); }
    else { zoomRange.value=255; applyZoom(255); }
  });
- document.getElementById('fullscreen').onclick=async()=>{try{if(!document.fullscreenElement)await document.documentElement.requestFullscreen();else await document.exitFullscreen();}catch(e){}};
+ const fullscreenBtn=document.getElementById('fullscreen');
+ const mobileExit=document.getElementById('mobileExit');
+ function syncImmersive(){
+   const active=!!document.fullscreenElement || document.body.classList.contains('mobile-immersive');
+   document.body.classList.toggle('mobile-immersive',active && isPhone());
+   if(fullscreenBtn) fullscreenBtn.textContent=active?'⤢':'⛶';
+ }
+ async function enterImmersive(){
+   if(isPhone()){
+     document.body.classList.add('mobile-immersive');
+     try{if(!document.fullscreenElement && document.documentElement.requestFullscreen) await document.documentElement.requestFullscreen();}catch(e){}
+     syncImmersive();
+   }else{
+     try{if(!document.fullscreenElement && document.documentElement.requestFullscreen) await document.documentElement.requestFullscreen(); else if(document.exitFullscreen) await document.exitFullscreen();}catch(e){}
+   }
+ }
+ async function exitImmersive(){
+   document.body.classList.remove('mobile-immersive');
+   try{if(document.fullscreenElement && document.exitFullscreen) await document.exitFullscreen();}catch(e){}
+   syncImmersive();
+ }
+ fullscreenBtn.onclick=()=>{if(isPhone())enterImmersive();else enterImmersive();};
+ mobileExit.onclick=exitImmersive;
+ document.addEventListener('fullscreenchange',syncImmersive);
  document.addEventListener('keydown',e=>{if(!pageFlip)return;if(e.key==='ArrowRight'||e.key==='PageDown'){e.preventDefault();pageFlip.flipNext('bottom');}if(e.key==='ArrowLeft'||e.key==='PageUp'){e.preventDefault();pageFlip.flipPrev('bottom');}});
  let resizeTimer=null;
   const handleViewportChange=()=>{
