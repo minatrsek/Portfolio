@@ -1,0 +1,1 @@
+Portfolio flipbook V13. Otvorite index.html u Chrome-u. Za listanje je potrebna internet veza zbog PageFlip biblioteke. Dvoklik za zumiranje (2.55x), prevlačenje za pomeranje, ESC ili dvoklik za vraćanje. Zvuk se aktivira nakon završenog prelistavanja.

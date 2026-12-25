@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="sr">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Portfolio — Mina Tršek | Flipbook v15</title>
+<style>
+:root{color-scheme:dark;--bg:#171717;--panel:#202020;--line:#3b3b3b;--muted:#a8a8a8}
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;font-family:Arial,Helvetica,sans-serif;background:var(--bg);color:#f5f5f5}
+body{display:flex;flex-direction:column;overflow:hidden}
+header{height:58px;display:flex;align-items:center;justify-content:space-between;padding:0 22px;border-bottom:1px solid #333;background:#1d1d1d;flex-shrink:0;gap:14px}
+.brand{font-size:13px;letter-spacing:.13em;text-transform:uppercase;font-weight:700}.sub{font-size:11px;color:#999;margin-left:12px;letter-spacing:.04em}
+.actions{display:flex;align-items:center;gap:8px}button{border:1px solid #454545;background:#292929;color:#eee;border-radius:5px;padding:9px 12px;cursor:pointer;font-size:13px}button:hover{background:#3a3a3a}button:disabled{opacity:.3;cursor:default}button.active{background:#eee;color:#171717;border-color:#eee}
+main{flex:1;display:flex;align-items:center;justify-content:center;min-height:0;padding:18px 20px 26px;overflow:hidden}
+.stage{position:relative;width:100%;height:100%;display:flex;align-items:center;justify-content:center;min-width:0;min-height:0}
+#bookHost{position:relative;display:flex;align-items:center;justify-content:center;max-width:100%;max-height:100%;transition:width .2s ease,transform .22s ease;transform:scale(1);transform-origin:50% 50%;z-index:1;cursor:zoom-in}#bookHost.zoomed{transform:translate(var(--pan-x,0px),var(--pan-y,0px)) scale(var(--zoom-scale,2.55));cursor:grab;z-index:5;touch-action:none}#bookHost.zoomed.dragging{cursor:grabbing;transition:none}#bookHost.zoomed .page{cursor:grab}
+.page{background:#fff;overflow:hidden;display:flex;align-items:center;justify-content:center}
+.page img{display:block;width:100%;height:100%;object-fit:contain;user-select:none;-webkit-user-drag:none;pointer-events:none}
+.meta{position:absolute;top:-23px;right:0;font-size:10px;color:#888;letter-spacing:.05em;white-space:nowrap}
+.hint{position:absolute;bottom:-25px;left:50%;transform:translateX(-50%);font-size:11px;color:#aaa;white-space:nowrap;text-align:center}
+footer{height:66px;display:flex;align-items:center;justify-content:center;gap:14px;padding:0 18px;background:#1d1d1d;border-top:1px solid #333;flex-shrink:0}
+.counter{font-size:12px;color:#ddd;min-width:100px;text-align:center;font-variant-numeric:tabular-nums}input[type=range]{width:min(30vw,340px);accent-color:#eee}#zoomRange{width:min(13vw,150px)}.icon{font-size:17px;line-height:10px;padding:8px 13px}
+#status{font-size:10px;color:#888;min-width:75px;text-align:left}
+@media(max-width:650px){header{padding:0 10px;height:52px}.sub{display:none}.brand{font-size:11px}button{padding:8px 9px;font-size:12px}main{padding:12px 6px 24px}.hint{display:none}footer{height:58px;gap:7px}input[type=range]{width:22vw}#zoomRange{width:18vw}#status{display:none}}
+</style>
+</head>
+<body>
+<header>
+ <div><span class="brand">PORTFOLIO</span><span class="sub">Mina Tršek · 2025–2026</span></div>
+ <div class="actions">
+  <button id="doubleBtn" type="button" class="active">Dve strane</button>
+  <button id="fullscreen" type="button" title="Ceo ekran">⛶</button>
+ </div>
+</header>
+<main><div class="stage" id="stage">
+ <div id="bookHost" aria-label="Digitalni portfolio">
+  <div id="book">
+   <!-- Pages are generated below from the local page images. -->
+  </div>
+ </div>
+ <div class="meta" id="meta">Učitavanje flipbooka…</div>
+ <div class="hint" id="hint">Uhvatite ugao za listanje · klizač za podešavanje zuma · prevlačenje za pomeranje · dvoklik za vraćanje</div>
+</div></main>
+<footer>
+ <button class="icon" id="prev" aria-label="Prethodna strana">‹</button>
+ <span class="counter" id="counter">1 / 70</span>
+ <input id="progress" type="range" min="1" max="70" value="1" aria-label="Izaberi stranu">
+ <button class="icon" id="next" aria-label="Sledeća strana">›</button>
+ <label for="zoomRange" style="font-size:11px;color:#aaa;white-space:nowrap">Zum</label>
+ <input id="zoomRange" type="range" min="100" max="600" step="10" value="100" aria-label="Jačina zumiranja" title="100%–600%">
+ <output id="zoomValue" style="font-size:11px;color:#ddd;min-width:42px">100%</output>
+ <span id="status">Pokretanje…</span>
+</footer>
+<script src="https://cdn.jsdelivr.net/npm/page-flip@2.0.7/dist/js/page-flip.browser.min.js"></script>
+<script>
+(() => {
+ const TOTAL=70, PAGE_W=1517, PAGE_H=1072, RATIO=PAGE_W/PAGE_H;
+ let bookEl=document.getElementById('book'); const host=document.getElementById('bookHost');
+ const stage=document.getElementById('stage'), progress=document.getElementById('progress');
+ let pageFlip=null, current=0, viewMode='double';
+ let zoomed=false, panX=0, panY=0, dragging=false, dragStartX=0, dragStartY=0, dragOriginX=0, dragOriginY=0;
+ const pageTurnAudio=new Audio('page-turn.wav');
+ pageTurnAudio.preload='auto';
+ pageTurnAudio.volume=0.72;
+ function playPageTurnSound(){
+   try {
+     pageTurnAudio.pause();
+     pageTurnAudio.currentTime=0;
+     const playPromise=pageTurnAudio.play();
+     if(playPromise && typeof playPromise.catch==='function') playPromise.catch(()=>{});
+   } catch(e) {}
+ }
+ const counter=document.getElementById('counter'), meta=document.getElementById('meta'), status=document.getElementById('status');
+ function updateUI(){
+   if(!pageFlip)return;
+   current=pageFlip.getCurrentPageIndex();
+   const shown=Math.min(TOTAL,current+1);
+   const spreadEnd=(viewMode==='double' && pageFlip.getOrientation()==='landscape')?Math.min(TOTAL,shown+1):shown;
+   counter.textContent=spreadEnd>shown?`${shown}–${spreadEnd} / ${TOTAL}`:`${shown} / ${TOTAL}`; progress.value=shown;
+   document.getElementById('prev').disabled=current<=0;
+   document.getElementById('next').disabled=current>=TOTAL-1;
+   const orientation=pageFlip.getOrientation().toUpperCase();
+   meta.textContent=`${orientation} · ${PAGE_W} × ${PAGE_H} px · ${'2 strane'}`;
+   status.textContent='StPageFlip · aktivan';
+ }
+
+ function fitBook(){
+   // Size the two-page spread to the available stage while preserving each page ratio.
+   const w=Math.max(320, stage.clientWidth || window.innerWidth);
+   const h=Math.max(240, stage.clientHeight || (window.innerHeight-150));
+   const spreadRatio=RATIO*2;
+   let bookH=Math.min(h, w/spreadRatio);
+   let bookW=bookH*spreadRatio;
+   host.style.width=Math.floor(bookW)+'px';
+   host.style.height=Math.floor(bookH)+'px';
+ }
+ function makePages(){
+   bookEl.innerHTML='';
+   for(let n=1;n<=TOTAL;n++){
+     const page=document.createElement('div'); page.className='page'; page.dataset.page=String(n);
+     const img=document.createElement('img'); img.src=`pages/page-${String(n).padStart(2,'0')}.webp`; img.alt=`Portfolio strana ${n}`; img.draggable=false;
+     page.appendChild(img); bookEl.appendChild(page);
+   }
+ }
+ function rebuildBook(startIndex=0){
+   if(!window.St || !window.St.PageFlip)return;
+   if(pageFlip){try{pageFlip.destroy();}catch(e){} pageFlip=null;}
+   // Recreate the root node so the library receives fresh, correct dimensions in each mode.
+   const oldBook=document.getElementById('book');
+   const fresh=document.createElement('div'); fresh.id='book';
+   oldBook.replaceWith(fresh); bookEl=fresh;
+   const bookNode=bookEl;
+   const pages=[];
+   for(let n=1;n<=TOTAL;n++){
+     const page=document.createElement('div'); page.className='page'; page.dataset.page=String(n);
+     const img=document.createElement('img'); img.src=`pages/page-${String(n).padStart(2,'0')}.webp`; img.alt=`Portfolio strana ${n}`; img.draggable=false;
+     img.onerror=()=>{status.textContent=`Greška: nedostaje page-${String(n).padStart(2,'0')}.webp`; meta.textContent='Proverite da li je folder pages uz index.html.';};
+     page.appendChild(img); pages.push(page); bookNode.appendChild(page);
+   }
+   fitBook();
+   const pageW=host.clientWidth/(2), pageH=host.clientHeight;
+   pageFlip=new St.PageFlip(host,{
+     width:pageW, height:pageH,
+     size:'stretch', minWidth:260, maxWidth:PAGE_W, minHeight:184, maxHeight:PAGE_H,
+     drawShadow:true, flippingTime:780, usePortrait:false, startPage:Math.max(0,Math.min(TOTAL-1,startIndex)),
+     autoSize:false, maxShadowOpacity:.52, showCover:false,
+     mobileScrollSupport:false, swipeDistance:22, clickEventForward:false,
+     useMouseEvents:true, disableFlipByClick:true, showPageCorners:true
+   });
+   pageFlip.on('init',()=>{updateUI(); meta.textContent='Portfolio učitan';});
+   pageFlip.on('flip',()=>{ updateUI(); playPageTurnSound(); });
+   // No sound during the animation: the effect is fired only by the completed flip event.
+   pageFlip.on('changeOrientation',()=>updateUI());
+   pageFlip.loadFromHTML(pages);
+   status.textContent='Učitavanje stranica…';
+   setTimeout(()=>{if(pageFlip){updateUI();}},500);
+ }
+ function init(){
+   if(!window.St || !window.St.PageFlip){
+     status.textContent='Nema veze sa CDN-om';
+     meta.textContent='Za animaciju je potrebna internet veza pri pokretanju';
+     document.getElementById('hint').textContent='Povežite se na internet i osvežite stranicu da bi se učitala biblioteka za listanje.';
+     return;
+   }
+   rebuildBook(0);
+ }
+
+ function resetZoom(){
+   zoomed=false; dragging=false; panX=0; panY=0;
+   host.style.setProperty('--pan-x','0px'); host.style.setProperty('--pan-y','0px');
+   host.classList.remove('zoomed','dragging');
+   host.style.transformOrigin='50% 50%'; host.style.setProperty('--zoom-scale','1');
+   host.setAttribute('title','Dvoklik za uvećanje'); const zr=document.getElementById('zoomRange'); if(zr)zr.value=100; const zv=document.getElementById('zoomValue'); if(zv)zv.textContent='100%';
+ }
+ // Pan the enlarged portfolio by dragging with the left mouse button (or touch).
+ host.addEventListener('pointerdown',e=>{
+   if(!zoomed || e.button!==0)return;
+   e.preventDefault(); e.stopPropagation();
+   dragging=true; dragStartX=e.clientX; dragStartY=e.clientY;
+   dragOriginX=panX; dragOriginY=panY;
+   host.classList.add('dragging');
+   try{host.setPointerCapture(e.pointerId);}catch(err){}
+ },true);
+ host.addEventListener('pointermove',e=>{
+   if(!dragging)return;
+   e.preventDefault(); e.stopPropagation();
+   panX=dragOriginX+(e.clientX-dragStartX);
+   panY=dragOriginY+(e.clientY-dragStartY);
+   host.style.setProperty('--pan-x',panX+'px');
+   host.style.setProperty('--pan-y',panY+'px');
+ },true);
+ const stopPan=e=>{if(!dragging)return; dragging=false; host.classList.remove('dragging'); try{host.releasePointerCapture(e.pointerId);}catch(err){}};
+ host.addEventListener('pointerup',stopPan,true);
+ host.addEventListener('pointercancel',stopPan,true);
+ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&zoomed)resetZoom();});
+ document.getElementById('doubleBtn').disabled=true;
+ document.getElementById('doubleBtn').title='Prikaz sa dve strane je fiksiran';
+ document.getElementById('next').onclick=()=>{if(pageFlip)pageFlip.flipNext('bottom');};
+ document.getElementById('prev').onclick=()=>{if(pageFlip)pageFlip.flipPrev('bottom');};
+ progress.addEventListener('change',e=>{if(pageFlip){pageFlip.flip(Number(e.target.value)-1,'bottom');}});
+ const zoomRange=document.getElementById('zoomRange'), zoomValue=document.getElementById('zoomValue');
+ function applyZoom(value){
+   const scale=Number(value)/100;
+   zoomValue.textContent=`${Math.round(value)}%`;
+   host.style.setProperty('--zoom-scale',String(scale));
+   if(scale>1.001){
+     zoomed=true; host.classList.add('zoomed');
+     host.setAttribute('title','Prevlačenje za pomeranje · klizač za jačinu zuma');
+   }else resetZoom();
+ }
+ zoomRange.addEventListener('input',e=>applyZoom(e.target.value));
+ // Double-click toggles a useful 255% zoom; the slider remains available for finer control.
+ host.addEventListener('dblclick',e=>{
+   e.preventDefault(); e.stopPropagation();
+   if(zoomed){ zoomRange.value=100; applyZoom(100); }
+   else { zoomRange.value=255; applyZoom(255); }
+ });
+ document.getElementById('fullscreen').onclick=async()=>{try{if(!document.fullscreenElement)await document.documentElement.requestFullscreen();else await document.exitFullscreen();}catch(e){}};
+ document.addEventListener('keydown',e=>{if(!pageFlip)return;if(e.key==='ArrowRight'||e.key==='PageDown'){e.preventDefault();pageFlip.flipNext('bottom');}if(e.key==='ArrowLeft'||e.key==='PageUp'){e.preventDefault();pageFlip.flipPrev('bottom');}});
+ window.addEventListener('resize',fitBook);
+ init();
+})();
+</script>
+</body></html>
