@@ -2,7 +2,7 @@
 <html lang="sr">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Portfolio — Mina Tršek | Flipbook v23</title>
+<title>Portfolio — Mina Tršek | Flipbook v24</title>
 <style>
 :root{color-scheme:dark;--bg:#171717;--panel:#202020;--line:#3b3b3b;--muted:#a8a8a8}
 *{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;font-family:Arial,Helvetica,sans-serif;background:var(--bg);color:#f5f5f5}
@@ -60,8 +60,11 @@ footer{height:66px;display:flex;align-items:center;justify-content:center;gap:14
 #mobileExit{display:none}
 @media (max-width:950px) and (pointer:coarse){
   body.mobile-immersive header, body.mobile-immersive footer{display:none !important}
-  body.mobile-immersive main{padding:0 !important; width:100vw; height:100dvh; flex:1;}
-  body.mobile-immersive .stage{width:100vw;height:100dvh}
+  body.mobile-immersive{height:100dvh !important; min-height:100dvh !important;}
+  body.mobile-immersive main{padding:0 !important; width:100vw; height:100% !important; min-height:0; flex:1 1 auto;}
+  body.mobile-immersive .stage{width:100%;height:100%;min-width:0;min-height:0}
+  body.mobile-immersive #bookHost{margin:auto;flex:0 0 auto;}
+  body.mobile-immersive #bookHost > .stf__parent{margin:auto !important;}
   body.mobile-immersive #mobileExit{
     display:flex; position:fixed; z-index:11000; top: max(10px, env(safe-area-inset-top)); right:max(10px, env(safe-area-inset-right));
     width:42px;height:42px;align-items:center;justify-content:center;border-radius:50%;
@@ -117,7 +120,6 @@ footer{height:66px;display:flex;align-items:center;justify-content:center;gap:14
  pageTurnAudio.volume=0.72;
  function playPageTurnSound(){
    try {
-     pageTurnAudio.pause();
      pageTurnAudio.currentTime=0;
      const playPromise=pageTurnAudio.play();
      if(playPromise && typeof playPromise.catch==='function') playPromise.catch(()=>{});
@@ -138,14 +140,17 @@ footer{height:66px;display:flex;align-items:center;justify-content:center;gap:14
  }
 
  function fitBook(){
-   // Size the two-page spread to the available stage while preserving each page ratio.
-   const w=Math.max(320, stage.clientWidth || window.innerWidth);
-   const h=Math.max(240, stage.clientHeight || (window.innerHeight-150));
+   // Fit the complete two-page spread inside the *visible* stage, including iOS immersive mode.
+   const rect=stage.getBoundingClientRect();
+   const w=Math.max(1, rect.width || window.innerWidth);
+   const h=Math.max(1, rect.height || window.innerHeight);
    const spreadRatio=RATIO*2;
-   let bookH=Math.min(h, w/spreadRatio);
-   let bookW=bookH*spreadRatio;
-   host.style.width=Math.floor(bookW)+'px';
-   host.style.height=Math.floor(bookH)+'px';
+   const scale=Math.min(w/spreadRatio,h);
+   const bookW=Math.max(1,Math.floor(scale*spreadRatio));
+   const bookH=Math.max(1,Math.floor(scale));
+   host.style.width=bookW+'px';
+   host.style.height=bookH+'px';
+   host.style.margin='auto';
  }
  function makePages(){
    bookEl.innerHTML='';
@@ -181,8 +186,14 @@ footer{height:66px;display:flex;align-items:center;justify-content:center;gap:14
      useMouseEvents:true, disableFlipByClick:true, showPageCorners:true
    });
    pageFlip.on('init',()=>{updateUI(); meta.textContent='Portfolio učitan';});
-   pageFlip.on('flip',()=>{ updateUI(); playPageTurnSound(); });
-   // No sound during the animation: the effect is fired only by the completed flip event.
+   pageFlip.on('flip',()=>{ updateUI(); });
+   // Start the page-turn sound when PageFlip enters its animation state, not after the page has landed.
+   let soundForThisTurn=false;
+   pageFlip.on('changeState',(event)=>{
+     const state=(event && event.data!==undefined)?event.data:event;
+     if(state==='flipping' && !soundForThisTurn){ soundForThisTurn=true; playPageTurnSound(); }
+     if(state==='read' || state==='user_fold'){ soundForThisTurn=false; }
+   });
    pageFlip.on('changeOrientation',()=>updateUI());
    pageFlip.loadFromHTML(pages);
    status.textContent='Učitavanje stranica…';
@@ -315,17 +326,25 @@ footer{height:66px;display:flex;align-items:center;justify-content:center;gap:14
  mobileExit.onclick=exitImmersive;
  document.addEventListener('fullscreenchange',syncImmersive);
  document.addEventListener('keydown',e=>{if(!pageFlip)return;if(e.key==='ArrowRight'||e.key==='PageDown'){e.preventDefault();pageFlip.flipNext('bottom');}if(e.key==='ArrowLeft'||e.key==='PageUp'){e.preventDefault();pageFlip.flipPrev('bottom');}});
- let resizeTimer=null;
+ let resizeTimer=null, lastStageW=0, lastStageH=0;
   const handleViewportChange=()=>{
     clearTimeout(resizeTimer);
     resizeTimer=setTimeout(()=>{
-      fitBook();
-      // Initialize only after the phone is horizontal; avoid destroying/rebuilding PageFlip on rotation.
-      if(isPhone() && window.matchMedia('(orientation: landscape)').matches && !pageFlip){ init(); }
-    },250);
+      const r=stage.getBoundingClientRect();
+      const changed=Math.abs(r.width-lastStageW)>30 || Math.abs(r.height-lastStageH)>30;
+      lastStageW=r.width; lastStageH=r.height;
+      if(isPhone() && !window.matchMedia('(orientation: landscape)').matches) return;
+      if(!pageFlip){ init(); return; }
+      if(changed){
+        const keepPage=pageFlip.getCurrentPageIndex();
+        resetZoom();
+        rebuildBook(keepPage);
+      }else{ fitBook(); }
+    },420);
   };
   window.addEventListener('resize',handleViewportChange);
   window.addEventListener('orientationchange',handleViewportChange);
+  document.addEventListener('fullscreenchange',handleViewportChange);
  init();
 })();
 </script>
