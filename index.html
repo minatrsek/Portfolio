@@ -2,7 +2,7 @@
 <html lang="sr">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Portfolio — Mina Tršek | Flipbook v24</title>
+<title>Portfolio — Mina Tršek | Flipbook v25</title>
 <style>
 :root{color-scheme:dark;--bg:#171717;--panel:#202020;--line:#3b3b3b;--muted:#a8a8a8}
 *{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;font-family:Arial,Helvetica,sans-serif;background:var(--bg);color:#f5f5f5}
@@ -73,6 +73,18 @@ footer{height:66px;display:flex;align-items:center;justify-content:center;gap:14
   }
   body.mobile-immersive .meta{top:8px;left:8px;right:auto}
 }
+
+/* Instagram iOS in-app browser: portrait fallback with one landscape page. */
+@media (max-width:950px) and (pointer:coarse) and (orientation:portrait){
+  body.instagram-portrait header, body.instagram-portrait footer{display:none !important}
+  body.instagram-portrait main{padding:0 !important; width:100vw; height:100dvh !important; min-height:0; flex:1 1 auto;}
+  body.instagram-portrait .stage{width:100%;height:100%;min-width:0;min-height:0}
+  body.instagram-browser #rotatePrompt{display:none !important}
+  body.instagram-portrait #rotatePrompt{display:none !important}
+  body.instagram-portrait #bookHost{margin:auto;flex:0 0 auto;touch-action:none}
+  body.instagram-portrait #mobileExit{display:flex;position:fixed;z-index:11000;top:max(10px,env(safe-area-inset-top));right:max(10px,env(safe-area-inset-right));width:42px;height:42px;align-items:center;justify-content:center;border-radius:50%;background:#171717d9;border:1px solid #777;color:#fff;font-size:23px;padding:0;box-shadow:0 2px 12px #0008;touch-action:manipulation}
+  body.instagram-portrait .meta{top:8px;left:8px;right:auto;z-index:8;background:#171717bb;padding:3px 5px;border-radius:3px}
+}
 </style>
 </head>
 <body>
@@ -114,6 +126,8 @@ footer{height:66px;display:flex;align-items:center;justify-content:center;gap:14
  const stage=document.getElementById('stage'), progress=document.getElementById('progress');
  let pageFlip=null, current=0, viewMode='double';
   const isPhone=()=>window.matchMedia('(max-width: 950px) and (pointer: coarse)').matches;
+ const isInstagram=()=>/Instagram/i.test(navigator.userAgent);
+ const isInstagramPortrait=()=>isPhone() && isInstagram() && window.matchMedia('(orientation: portrait)').matches;
  let zoomed=false, panX=0, panY=0, dragging=false, dragStartX=0, dragStartY=0, dragOriginX=0, dragOriginY=0;
  const pageTurnAudio=new Audio('page-turn.wav');
  pageTurnAudio.preload='auto';
@@ -144,7 +158,8 @@ footer{height:66px;display:flex;align-items:center;justify-content:center;gap:14
    const rect=stage.getBoundingClientRect();
    const w=Math.max(1, rect.width || window.innerWidth);
    const h=Math.max(1, rect.height || window.innerHeight);
-   const spreadRatio=RATIO*2;
+   const singlePortrait=isInstagramPortrait();
+   const spreadRatio=singlePortrait?RATIO:RATIO*2;
    const scale=Math.min(w/spreadRatio,h);
    const bookW=Math.max(1,Math.floor(scale*spreadRatio));
    const bookH=Math.max(1,Math.floor(scale));
@@ -176,11 +191,12 @@ footer{height:66px;display:flex;align-items:center;justify-content:center;gap:14
      page.appendChild(img); pages.push(page); bookNode.appendChild(page);
    }
    fitBook();
-   const pageW=host.clientWidth/(2), pageH=host.clientHeight;
+   const singlePortrait=isInstagramPortrait();
+   const pageW=singlePortrait?host.clientWidth:host.clientWidth/2, pageH=host.clientHeight;
    pageFlip=new St.PageFlip(host,{
      width:pageW, height:pageH,
      size:'stretch', minWidth:260, maxWidth:PAGE_W, minHeight:184, maxHeight:PAGE_H,
-     drawShadow:true, flippingTime:780, usePortrait:false, startPage:Math.max(0,Math.min(TOTAL-1,startIndex)),
+     drawShadow:true, flippingTime:780, usePortrait:singlePortrait, startPage:Math.max(0,Math.min(TOTAL-1,startIndex)),
      autoSize:false, maxShadowOpacity:.52, showCover:false,
      mobileScrollSupport:false, swipeDistance:22, clickEventForward:false,
      useMouseEvents:true, disableFlipByClick:true, showPageCorners:true
@@ -201,7 +217,7 @@ footer{height:66px;display:flex;align-items:center;justify-content:center;gap:14
  }
  function init(){
    // On phones, wait until landscape so PageFlip is never initialized at portrait-sized dimensions.
-   if(isPhone() && !window.matchMedia('(orientation: landscape)').matches){ return; }
+   if(isPhone() && !window.matchMedia('(orientation: landscape)').matches && !isInstagramPortrait()){ return; }
    if(pageFlip) return;
    if(!window.St || !window.St.PageFlip){
      status.textContent='Nema veze sa CDN-om';
@@ -318,7 +334,7 @@ footer{height:66px;display:flex;align-items:center;justify-content:center;gap:14
    }
  }
  async function exitImmersive(){
-   document.body.classList.remove('mobile-immersive');
+   document.body.classList.remove('mobile-immersive','instagram-portrait');
    try{if(document.fullscreenElement && document.exitFullscreen) await document.exitFullscreen();}catch(e){}
    syncImmersive();
  }
@@ -333,7 +349,8 @@ footer{height:66px;display:flex;align-items:center;justify-content:center;gap:14
       const r=stage.getBoundingClientRect();
       const changed=Math.abs(r.width-lastStageW)>30 || Math.abs(r.height-lastStageH)>30;
       lastStageW=r.width; lastStageH=r.height;
-      if(isPhone() && !window.matchMedia('(orientation: landscape)').matches) return;
+      if(isPhone() && !window.matchMedia('(orientation: landscape)').matches && !isInstagramPortrait()) return;
+      document.body.classList.toggle('instagram-portrait',isInstagramPortrait());
       if(!pageFlip){ init(); return; }
       if(changed){
         const keepPage=pageFlip.getCurrentPageIndex();
@@ -345,6 +362,8 @@ footer{height:66px;display:flex;align-items:center;justify-content:center;gap:14
   window.addEventListener('resize',handleViewportChange);
   window.addEventListener('orientationchange',handleViewportChange);
   document.addEventListener('fullscreenchange',handleViewportChange);
+ if(isInstagram()) document.body.classList.add('instagram-browser');
+ if(isInstagramPortrait()) document.body.classList.add('instagram-portrait');
  init();
 })();
 </script>
