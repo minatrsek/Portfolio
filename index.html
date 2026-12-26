@@ -127,7 +127,8 @@ footer{height:66px;display:flex;align-items:center;justify-content:center;gap:14
  let pageFlip=null, current=0, viewMode='double';
   const isPhone=()=>window.matchMedia('(max-width: 950px) and (pointer: coarse)').matches;
  const isInstagram=()=>/Instagram/i.test(navigator.userAgent);
- const isInstagramPortrait=()=>isPhone() && isInstagram() && window.matchMedia('(orientation: portrait)').matches;
+ // Any phone in portrait gets the single-page fallback. Do not depend on Instagram's user-agent string: iOS in-app browsers can hide or alter it.
+ const isInstagramPortrait=()=>isPhone() && window.matchMedia('(orientation: portrait)').matches;
  let zoomed=false, panX=0, panY=0, dragging=false, dragStartX=0, dragStartY=0, dragOriginX=0, dragOriginY=0;
  const pageTurnAudio=new Audio('page-turn.wav');
  pageTurnAudio.preload='auto';
